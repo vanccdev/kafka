@@ -1,0 +1,62 @@
+services:
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.0    # requerido por Kafka para coordinación
+    container_name: zookeeper
+    restart: always
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    volumes:
+      - zookeeper_data:/var/lib/zookeeper/data
+      - zookeeper_log:/var/lib/zookeeper/log
+    networks:
+      - my_shared_network
+
+  kafka:
+    image: confluentinc/cp-kafka:7.6.0        # 🔥 última versión estable al 2025
+    container_name: kafka
+    restart: always
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"                           # acceso desde tus microservicios (localhost)
+      - "29092:29092"                         # acceso interno entre contenedores
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: EXTERNAL:PLAINTEXT,INTERNAL:PLAINTEXT
+      KAFKA_ADVERTISED_LISTENERS: EXTERNAL://localhost:9092,INTERNAL://kafka:29092
+      KAFKA_LISTENERS: EXTERNAL://0.0.0.0:9092,INTERNAL://0.0.0.0:29092
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"   # crea topics automáticamente
+      KAFKA_LOG_RETENTION_HOURS: 168            # retiene mensajes 7 días
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    networks:
+      - my_shared_network
+
+  kafdrop:
+    image: obsidiandynamics/kafdrop:latest     # 🖥️ panel de administración web
+    container_name: kafdrop
+    restart: always
+    depends_on:
+      - kafka
+    ports:
+      - "9001:9000"                            # panel en http://localhost:9000
+    environment:
+      KAFKA_BROKERCONNECT: kafka:29092         # usa el listener interno
+      JVM_OPTS: "-Xms32M -Xmx64M"             # limita memoria del panel
+      SERVER_SERVLET_CONTEXTPATH: "/"
+    networks:
+      - my_shared_network
+
+volumes:
+  zookeeper_data:
+  zookeeper_log:
+  kafka_data:
+
+networks:
+  my_shared_network:
+    external: true                             # usa la red ya existente (igual que redis)
